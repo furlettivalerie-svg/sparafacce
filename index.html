@@ -176,7 +176,7 @@
       <ol id="mainLeaderboardList">
         <li style="justify-content:center; opacity:0.7;">Connessione in corso...</li>
       </ol>
-      <div class="sync-status" id="syncStatus">Sincronizzazione in tempo reale attiva</div>
+      <div class="sync-status" id="syncStatus">Connessione al database...</div>
     </div>
   </div>
 
@@ -199,164 +199,32 @@
     </div>
   </div>
 
-  <script type="module">
-    // === CONFIGURAZIONE IMMAGINI (MODIFICA QUI) ===
-    // Inserisci qui gli URL o i percorsi relativi delle immagini dei bersagli (es. 'img/faccia1.jpg').
-    // Se un percorso è vuoto o l'immagine non si carica, verrà usata un'emoji di fallback automatica.
+  <!-- SCRIPT 1: LOGICA DEL GIOCO (Funziona sempre, indipendente da Firebase) -->
+  <script>
     const BERSAGLI_IMAGES = [
       "albi.JPEG",
-"betti.JPEG",
-"frenci.JPEG",
-"ginni.JPEG",
-"mamma.JPEG",
-"mimi.JPEG",
-"muccavale.JPEG",
-"naty.JPEG",
-"paolo.JPEG",
-"poiet.JPEG",
-"pupo.JPEG",
-"sara.JPEG",
-"sofi.JPEG",
-"vale.JPEG",
-"jacopo.JPEG",
-"muccasofi.JPEG",
-"cri.JPEG"
-
+      "betti.JPEG",
+      "frenci.JPEG",
+      "ginni.JPEG",
+      "mamma.JPEG",
+      "mimi.JPEG",
+      "muccavale.JPEG",
+      "naty.JPEG",
+      "paolo.JPEG",
+      "poiet.JPEG",
+      "pupo.JPEG",
+      "sara.JPEG",
+      "sofi.JPEG",
+      "vale.JPEG",
+      "jacopo.JPEG",
+      "muccasofi.JPEG",
+      "cri.JPEG"
     ];
 
-    // Inserisci qui l'URL o il percorso relativo dell'immagine della faccia TRAPPOLA (-1 vita!).
-    // Se vuoto o non caricato, verrà usata l'emoji 💣 di fallback.
-    const TRAPPOLA_IMAGE = "nonna.JPEG"; // es. 'img/trappola.jpg'
-
-    // Emoji di fallback usate se le immagini sopra non sono ancora impostate o falliscono il caricamento
+    const TRAPPOLA_IMAGE = "nonna.JPEG";
     const FALLBACK_EMOJIS = ['😄', '🤪', '😎', '🤡', '😜', '🥳'];
     const TRAPPOLA_FALLBACK_EMOJI = '💣';
-    // === FINE CONFIGURAZIONE IMMAGINI ===
 
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
-    // Inizializzazione Firebase Firestore
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
-
-    let db = null;
-    let auth = null;
-    let currentUser = null;
-    let leaderboardData = [];
-
-    const mainLbList = document.getElementById('mainLeaderboardList');
-    const modalLbList = document.getElementById('modalLeaderboardList');
-    const syncStatusEl = document.getElementById('syncStatus');
-
-    async function initFirebase() {
-      if (!firebaseConfig) {
-        syncStatusEl.textContent = 'Modalità offline: configurazione cloud non disponibile';
-        return;
-      }
-      try {
-        const app = initializeApp(firebaseConfig);
-        auth = getAuth(app);
-        db = getFirestore(app);
-
-        // Auth obbligatoria prima di qualsiasi query
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
-        }
-        currentUser = auth.currentUser;
-
-        if (!currentUser) return;
-
-        // Ascolto in tempo reale della classifica pubblica
-        const lbCol = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
-        onSnapshot(lbCol, (snapshot) => {
-          const entries = [];
-          snapshot.forEach((docSnap) => {
-            const data = docSnap.data();
-            if (data && typeof data.score === 'number' && data.name) {
-              entries.push({ id: docSnap.id, name: data.name, score: data.score });
-            }
-          });
-          // Ordinamento decrescente in memoria JS
-          entries.sort((a, b) => b.score - a.score);
-          leaderboardData = entries;
-          renderLeaderboard();
-          syncStatusEl.textContent = 'Classifica sincronizzata in tempo reale su tutti i dispositivi';
-        }, (err) => {
-          console.error('Errore Firestore onSnapshot:', err);
-          syncStatusEl.textContent = 'Errore di sincronizzazione classifica';
-        });
-      } catch (err) {
-        console.error('Errore init Firebase:', err);
-        syncStatusEl.textContent = 'Impossibile connettersi alla classifica online';
-      }
-    }
-
-    function normalizePlayerKey(name) {
-      return name.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
-    }
-
-    /**
-     * Salva o aggiorna il punteggio del giocatore solo se è superiore al suo record precedente.
-     * Ogni partecipante appare una sola volta usando il nome normalizzato come chiave documento.
-     */
-    async function saveBestScore(rawName, newScore) {
-      const displayName = rawName.trim();
-      if (!displayName || !db || !currentUser) return false;
-      const docKey = normalizePlayerKey(displayName);
-      if (!docKey) return false;
-
-      try {
-        const ref = doc(db, 'artifacts', appId, 'public', 'data', 'leaderboard', docKey);
-        const snap = await getDoc(ref);
-        let isNewRecord = false;
-
-        if (!snap.exists() || (snap.data().score || 0) < newScore) {
-          await setDoc(ref, {
-            name: displayName,
-            score: newScore,
-            updatedAt: Date.now()
-          });
-          isNewRecord = true;
-        }
-        return isNewRecord;
-      } catch (err) {
-        console.error('Errore salvataggio punteggio:', err);
-        return false;
-      }
-    }
-
-    function renderLeaderboard() {
-      const myNameKey = normalizePlayerKey(document.getElementById('playerNameInput').value || '');
-      const populateList = (listEl) => {
-        listEl.innerHTML = '';
-        if (leaderboardData.length === 0) {
-          listEl.innerHTML = '<li style="justify-content:center; opacity:0.7;">Nessun punteggio salvato</li>';
-          return;
-        }
-        leaderboardData.slice(0, 20).forEach((entry) => {
-          const li = document.createElement('li');
-          if (myNameKey && entry.id === myNameKey) {
-            li.classList.add('me');
-          }
-          const nameSpan = document.createElement('span');
-          nameSpan.textContent = entry.name;
-          const scoreStrong = document.createElement('strong');
-          scoreStrong.textContent = `${entry.score} pt`;
-          li.appendChild(nameSpan);
-          li.appendChild(scoreStrong);
-          listEl.appendChild(li);
-        });
-      };
-      populateList(mainLbList);
-      populateList(modalLbList);
-      document.getElementById('highScore').textContent = leaderboardData.length > 0 ? leaderboardData[0].score : 0;
-    }
-
-    // ---- Gestione Canvas e Stato di Gioco ----
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
 
@@ -379,7 +247,7 @@
     let animationId = null;
     let spawnInterval = 1100;
 
-    // Precaricamento delle immagini definite in configurazione con fallback ad emoji
+    // Precaricamento immagini con fallback ad emoji
     const loadedTargets = BERSAGLI_IMAGES.map((src, index) => {
       const entry = {
         img: null,
@@ -397,7 +265,6 @@
       return entry;
     });
 
-    // Garantisce che ci sia almeno un bersaglio anche se l'array BERSAGLI_IMAGES viene svuotato
     if (loadedTargets.length === 0) {
       loadedTargets.push({ img: null, emoji: FALLBACK_EMOJIS[0] });
     }
@@ -502,10 +369,8 @@
       effects.push({ x, y, text, color, alpha: 1, dy: -1.5 });
     }
 
-    // Disegna SOLO la faccia/emoji circolare con il bordo colorato (nessuna scritta sotto)
     function drawTarget(t) {
       ctx.save();
-
       ctx.beginPath();
       ctx.arc(t.x, t.y, t.radius + 3, 0, Math.PI * 2);
       ctx.fillStyle = t.isTrap ? '#e94560' : '#06d6a0';
@@ -546,7 +411,6 @@
           targets.splice(i, 1);
           continue;
         }
-
         drawTarget(t);
       }
 
@@ -641,9 +505,11 @@
       document.getElementById('recordBadge').style.display = 'none';
       document.getElementById('gameOverModal').style.display = 'flex';
 
-      const isNewRecord = await saveBestScore(currentPlayerName, score);
-      if (isNewRecord) {
-        document.getElementById('recordBadge').style.display = 'block';
+      if (typeof window.saveBestScoreOnline === 'function') {
+        const isNewRecord = await window.saveBestScoreOnline(currentPlayerName, score);
+        if (isNewRecord) {
+          document.getElementById('recordBadge').style.display = 'block';
+        }
       }
     }
 
@@ -654,75 +520,106 @@
       audioEnabled = !audioEnabled;
       document.getElementById('audioBtn').textContent = audioEnabled ? '🔊 Audio: ON' : '🔇 Audio: OFF';
     });
+  </script>
 
-    window.onload = function () {
-      resizeCanvas();
-      initFirebase();
+  <!-- SCRIPT 2: CLASSIFICA ONLINE FIREBASE (Separato, così non blocca mai il gioco) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, doc, getDoc, setDoc, collection, query, orderBy, limit, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBq8Uygy5D89H3bIId29CP50DuAZakG44s",
+      authDomain: "sparafacce.firebaseapp.com",
+      projectId: "sparafacce",
+      storageBucket: "sparafacce.firebasestorage.app",
+      messagingSenderId: "215251614164",
+      appId: "1:215251614164:web:df72676fd55aeeed30fe41"
     };
-</script>
-<script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getFirestore, doc, getDoc, setDoc, collection, query, orderBy, limit, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-  // INCOLLA QUI IL TUO firebaseConfig
-  const firebaseConfig = {
-  apiKey: "AIzaSyBq8Uygy5D89H3bIId29CP50DuAZakG44s",
-  authDomain: "sparafacce.firebaseapp.com",
-  projectId: "sparafacce",
-  storageBucket: "sparafacce.firebasestorage.app",
-  messagingSenderId: "215251614164",
-  appId: "1:215251614164:web:df72676fd55aeeed30fe41"
-};
+    const mainLbList = document.getElementById('mainLeaderboardList');
+    const modalLbList = document.getElementById('modalLeaderboardList');
+    const syncStatusEl = document.getElementById('syncStatus');
 
-  const app = initializeApp(firebaseConfig);
-  const db = getFirestore(app);
-  const leaderboardCol = collection(db, "classifica");
-
-  // 1. SALVA IL PUNTEGGIO (solo se migliora il record personale del giocatore)
-  async function saveScoreOnline(playerName, newScore) {
-    const cleanName = playerName.trim();
-    if (!cleanName) return;
-    // Usiamo il nome in minuscolo come ID così ogni persona compare una sola volta
-    const docId = cleanName.toLowerCase();
-    const docRef = doc(db, "classifica", docId);
-    const snap = await getDoc(docRef);
-
-    if (!snap.exists() || newScore > snap.data().score) {
-      await setDoc(docRef, { name: cleanName, score: newScore });
+    function normalizePlayerKey(name) {
+      return name.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
     }
-  }
 
-  // 2. AGGIORNA LA CLASSIFICA IN TEMPO REALE SU TUTTI I DISPOSITIVI
-  function listenLeaderboard() {
-    const q = query(leaderboardCol, orderBy("score", "desc"), limit(10));
-    onSnapshot(q, (snapshot) => {
-      const list = document.getElementById('mainLeaderboardList');
-      list.innerHTML = '';
-      if (snapshot.empty) {
-        list.innerHTML = '<li style="justify-content:center; opacity:0.7;">Nessun punteggio salvato</li>';
-        document.getElementById('highScore').textContent = 0;
-        return;
-      }
-      let first = true;
-      snapshot.forEach((docSnap) => {
-        const entry = docSnap.data();
-        if (first) {
-          document.getElementById('highScore').textContent = entry.score;
-          first = false;
+    try {
+      const app = initializeApp(firebaseConfig);
+      const db = getFirestore(app);
+      const leaderboardCol = collection(db, "classifica");
+
+      // Espone la funzione allo script del gioco
+      window.saveBestScoreOnline = async function (rawName, newScore) {
+        const displayName = rawName.trim();
+        if (!displayName) return false;
+        const docKey = normalizePlayerKey(displayName);
+        if (!docKey) return false;
+
+        try {
+          const ref = doc(db, "classifica", docKey);
+          const snap = await getDoc(ref);
+          if (!snap.exists() || (snap.data().score || 0) < newScore) {
+            await setDoc(ref, {
+              name: displayName,
+              score: newScore,
+              updatedAt: Date.now()
+            });
+            return true;
+          }
+          return false;
+        } catch (err) {
+          console.error('Errore salvataggio punteggio:', err);
+          return false;
         }
-        const li = document.createElement('li');
-        li.innerHTML = `<span>${entry.name}</span><strong>${entry.score} pt</strong>`;
-        list.appendChild(li);
+      };
+
+      // Ascolto in tempo reale su entrambe le classifiche (principale + Game Over)
+      const q = query(leaderboardCol, orderBy("score", "desc"), limit(20));
+      onSnapshot(q, (snapshot) => {
+        const entries = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          if (data && typeof data.score === 'number' && data.name) {
+            entries.push({ id: docSnap.id, name: data.name, score: data.score });
+          }
+        });
+
+        const myNameKey = normalizePlayerKey(document.getElementById('playerNameInput').value || '');
+        const populateList = (listEl) => {
+          if (!listEl) return;
+          listEl.innerHTML = '';
+          if (entries.length === 0) {
+            listEl.innerHTML = '<li style="justify-content:center; opacity:0.7;">Nessun punteggio salvato</li>';
+            return;
+          }
+          entries.forEach((entry) => {
+            const li = document.createElement('li');
+            if (myNameKey && entry.id === myNameKey) {
+              li.classList.add('me');
+            }
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = entry.name;
+            const scoreStrong = document.createElement('strong');
+            scoreStrong.textContent = `${entry.score} pt`;
+            li.appendChild(nameSpan);
+            li.appendChild(scoreStrong);
+            listEl.appendChild(li);
+          });
+        };
+
+        populateList(mainLbList);
+        populateList(modalLbList);
+        document.getElementById('highScore').textContent = entries.length > 0 ? entries[0].score : 0;
+        syncStatusEl.textContent = '✅ Classifica sincronizzata in tempo reale su tutti i dispositivi';
+      }, (err) => {
+        console.error('Errore Firestore onSnapshot:', err);
+        syncStatusEl.textContent = '❌ Errore lettura classifica (controlla le Regole di Firestore)';
       });
-    });
-  }
-
-  // Avvia l'ascolto in tempo reale appena si apre la pagina
-  listenLeaderboard();
-
-  // Esempio: chiama questa funzione dentro endGame() passando il nome inserito all'inizio
-  // saveScoreOnline(currentPlayerName, score);
-</script>
-
+    } catch (err) {
+      console.error('Errore init Firebase:', err);
+      syncStatusEl.textContent = '❌ Classifica offline (impossibile connettersi)';
+    }
+  </script>
 </body>
 </html>
