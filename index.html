@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Spara alle Facce - Arcade Game</title>
+  <style>
+    /* Reset e tipografia base */
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body {
+      background: #1a1a2e;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    h1 { color: #ffbe0b; margin-bottom: 10px; text-align: center; text-shadow: 2px 2px #000; }
+    .container {
+      width: 100%;
+      max-width: 800px;
+      background: #16213e;
+      border-radius: 15px;
+      padding: 20px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+    }
+    /* Barra nome giocatore obbligatorio */
+    .player-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      align-items: center;
+      background: #0f3460;
+      padding: 12px 15px;
+      border-radius: 10px;
+      margin-bottom: 15px;
+      border: 2px solid #2a5298;
+    }
+    .player-bar input[type="text"] {
+      max-width: 260px;
+      padding: 10px 12px;
+      font-size: 1rem;
+    }
+    .error-msg {
+      color: #ff6b81;
+      font-size: 0.85rem;
+      font-weight: bold;
+      width: 100%;
+      text-align: center;
+      display: none;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 6px;
+      border-radius: 5px;
+      border: none;
+      background: #fff;
+      color: #000;
+      font-size: 0.85rem;
+    }
+    /* Pulsanti di controllo */
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin-bottom: 15px;
+    }
+    button {
+      padding: 12px 20px;
+      font-size: 1rem;
+      font-weight: bold;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+    button:active { transform: scale(0.96); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-start { background: #06d6a0; color: #000; }
+    .btn-audio { background: #ffbe0b; color: #000; }
+    /* HUD superiore */
+    .hud {
+      display: flex;
+      justify-content: space-between;
+      background: #0f3460;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 1.2rem;
+      font-weight: bold;
+      margin-bottom: 10px;
+    }
+    /* Canvas interattivo */
+    canvas {
+      display: block;
+      width: 100%;
+      height: 450px;
+      background: radial-gradient(circle, #243b55, #141e30);
+      border-radius: 10px;
+      border: 3px solid #ffbe0b;
+      cursor: crosshair;
+      touch-action: manipulation;
+    }
+    /* Modale Game Over */
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.85);
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      z-index: 10;
+    }
+    .modal-content {
+      background: #16213e;
+      padding: 25px;
+      border-radius: 15px;
+      max-width: 450px;
+      width: 100%;
+      text-align: center;
+      border: 2px solid #ffbe0b;
+    }
+    .modal-content h2 { color: #e94560; margin-bottom: 10px; }
+    .modal-content p { margin-bottom: 10px; font-size: 1.1rem; }
+    .leaderboard {
+      margin-top: 15px;
+      text-align: left;
+      background: #0f3460;
+      padding: 12px;
+      border-radius: 8px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .leaderboard h3 { color: #ffbe0b; margin-bottom: 8px; text-align: center; font-size: 1rem; }
+    .leaderboard ol { padding-left: 20px; }
+    .leaderboard li { padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; justify-content: space-between; }
+    .leaderboard li.me { color: #06d6a0; font-weight: bold; }
+    .sync-status {
+      font-size: 0.78rem;
+      text-align: center;
+      opacity: 0.75;
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🎯 Spara alle Facce!</h1>
+
+  <div class="container">
+    <!-- Barra nome giocatore obbligatorio -->
+    <div class="player-bar">
+      <label for="playerNameInput" style="font-weight:bold;">👤 Il tuo nome:</label>
+      <input type="text" id="playerNameInput" placeholder="Inserisci il tuo nome..." maxlength="20">
+      <button class="btn-start" id="startBtn">▶ Inizia Partita</button>
+      <button class="btn-audio" id="audioBtn">🔊 Audio: ON</button>
+      <div class="error-msg" id="nameError">Inserisci il tuo nome prima di iniziare la partita!</div>
+    </div>
+
+    <!-- HUD punteggio, record e vite -->
+    <div class="hud">
+      <div>Punti: <span id="score">0</span></div>
+      <div>Record: <span id="highScore">0</span></div>
+      <div>Vite: <span id="lives">❤️❤️❤️</span></div>
+    </div>
+
+    <!-- Area di gioco -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Classifica Online in tempo reale nella schermata principale -->
+    <div class="leaderboard">
+      <h3>🏆 Classifica Online (Live)</h3>
+      <ol id="mainLeaderboardList">
+        <li style="justify-content:center; opacity:0.7;">Connessione in corso...</li>
+      </ol>
+      <div class="sync-status" id="syncStatus">Sincronizzazione in tempo reale attiva</div>
+    </div>
+  </div>
+
+  <!-- Modale Game Over e Classifica Live -->
+  <div class="modal" id="gameOverModal">
+    <div class="modal-content">
+      <h2>GAME OVER!</h2>
+      <p>Giocatore: <strong id="finalPlayerName" style="color: #ffbe0b;"></strong></p>
+      <p>Punteggio partita: <strong id="finalScore" style="color: #06d6a0;">0</strong></p>
+      <p id="recordBadge" style="color: #ffbe0b; font-size: 0.95rem; display:none;">🎉 Nuovo record personale salvato!</p>
+
+      <div class="leaderboard">
+        <h3>🏆 Classifica Online (Miglior Punteggio)</h3>
+        <ol id="modalLeaderboardList"></ol>
+      </div>
+
+      <div class="controls" style="margin-top: 15px; margin-bottom: 0;">
+        <button class="btn-start" id="restartBtn">🔄 Gioca Ancora</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    // === CONFIGURAZIONE IMMAGINI (MODIFICA QUI) ===
+    // Inserisci qui gli URL o i percorsi relativi delle immagini dei bersagli (es. 'img/faccia1.jpg').
+    // Se un percorso è vuoto o l'immagine non si carica, verrà usata un'emoji di fallback automatica.
+    const BERSAGLI_IMAGES = [
+      "albi.JPEG",
+"betti.JPEG",
+"frenci.JPEG",
+"ginni.JPEG",
+"mamma.JPEG",
+"mimi.JPEG",
+"muccavale.JPEG",
+"naty.JPEG",
+"paolo.JPEG",
+"poiet.JPEG",
+"pupo.JPEG",
+"sara.JPEG",
+"sofi.JPEG",
+"vale.JPEG",
+"jacopo.JPEG",
+"muccasofi.JPEG",
+"cri.JPEG"
+
+    ];
+
+    // Inserisci qui l'URL o il percorso relativo dell'immagine della faccia TRAPPOLA (-1 vita!).
+    // Se vuoto o non caricato, verrà usata l'emoji 💣 di fallback.
+    const TRAPPOLA_IMAGE = "nonna.JPEG"; // es. 'img/trappola.jpg'
+
+    // Emoji di fallback usate se le immagini sopra non sono ancora impostate o falliscono il caricamento
+    const FALLBACK_EMOJIS = ['😄', '🤪', '😎', '🤡', '😜', '🥳'];
+    const TRAPPOLA_FALLBACK_EMOJI = '💣';
+    // === FINE CONFIGURAZIONE IMMAGINI ===
+
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Inizializzazione Firebase Firestore
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let leaderboardData = [];
+
+    const mainLbList = document.getElementById('mainLeaderboardList');
+    const modalLbList = document.getElementById('modalLeaderboardList');
+    const syncStatusEl = document.getElementById('syncStatus');
+
+    async function initFirebase() {
+      if (!firebaseConfig) {
+        syncStatusEl.textContent = 'Modalità offline: configurazione cloud non disponibile';
+        return;
+      }
+      try {
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        // Auth obbligatoria prima di qualsiasi query
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+        currentUser = auth.currentUser;
+
+        if (!currentUser) return;
+
+        // Ascolto in tempo reale della classifica pubblica
+        const lbCol = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+        onSnapshot(lbCol, (snapshot) => {
+          const entries = [];
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            if (data && typeof data.score === 'number' && data.name) {
+              entries.push({ id: docSnap.id, name: data.name, score: data.score });
+            }
+          });
+          // Ordinamento decrescente in memoria JS
+          entries.sort((a, b) => b.score - a.score);
+          leaderboardData = entries;
+          renderLeaderboard();
+          syncStatusEl.textContent = 'Classifica sincronizzata in tempo reale su tutti i dispositivi';
+        }, (err) => {
+          console.error('Errore Firestore onSnapshot:', err);
+          syncStatusEl.textContent = 'Errore di sincronizzazione classifica';
+        });
+      } catch (err) {
+        console.error('Errore init Firebase:', err);
+        syncStatusEl.textContent = 'Impossibile connettersi alla classifica online';
+      }
+    }
+
+    function normalizePlayerKey(name) {
+      return name.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+    }
+
+    /**
+     * Salva o aggiorna il punteggio del giocatore solo se è superiore al suo record precedente.
+     * Ogni partecipante appare una sola volta usando il nome normalizzato come chiave documento.
+     */
+    async function saveBestScore(rawName, newScore) {
+      const displayName = rawName.trim();
+      if (!displayName || !db || !currentUser) return false;
+      const docKey = normalizePlayerKey(displayName);
+      if (!docKey) return false;
+
+      try {
+        const ref = doc(db, 'artifacts', appId, 'public', 'data', 'leaderboard', docKey);
+        const snap = await getDoc(ref);
+        let isNewRecord = false;
+
+        if (!snap.exists() || (snap.data().score || 0) < newScore) {
+          await setDoc(ref, {
+            name: displayName,
+            score: newScore,
+            updatedAt: Date.now()
+          });
+          isNewRecord = true;
+        }
+        return isNewRecord;
+      } catch (err) {
+        console.error('Errore salvataggio punteggio:', err);
+        return false;
+      }
+    }
+
+    function renderLeaderboard() {
+      const myNameKey = normalizePlayerKey(document.getElementById('playerNameInput').value || '');
+      const populateList = (listEl) => {
+        listEl.innerHTML = '';
+        if (leaderboardData.length === 0) {
+          listEl.innerHTML = '<li style="justify-content:center; opacity:0.7;">Nessun punteggio salvato</li>';
+          return;
+        }
+        leaderboardData.slice(0, 20).forEach((entry) => {
+          const li = document.createElement('li');
+          if (myNameKey && entry.id === myNameKey) {
+            li.classList.add('me');
+          }
+          const nameSpan = document.createElement('span');
+          nameSpan.textContent = entry.name;
+          const scoreStrong = document.createElement('strong');
+          scoreStrong.textContent = `${entry.score} pt`;
+          li.appendChild(nameSpan);
+          li.appendChild(scoreStrong);
+          listEl.appendChild(li);
+        });
+      };
+      populateList(mainLbList);
+      populateList(modalLbList);
+      document.getElementById('highScore').textContent = leaderboardData.length > 0 ? leaderboardData[0].score : 0;
+    }
+
+    // ---- Gestione Canvas e Stato di Gioco ----
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width;
+      canvas.height = 450;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    let score = 0;
+    let lives = 3;
+    let gameRunning = false;
+    let audioEnabled = true;
+    let currentPlayerName = '';
+    let targets = [];
+    let effects = [];
+    let spawnTimer = null;
+    let animationId = null;
+    let spawnInterval = 1100;
+
+    // Precaricamento delle immagini definite in configurazione con fallback ad emoji
+    const loadedTargets = BERSAGLI_IMAGES.map((src, index) => {
+      const entry = {
+        img: null,
+        emoji: FALLBACK_EMOJIS[index % FALLBACK_EMOJIS.length]
+      };
+      if (src && src.trim() !== '') {
+        const img = new Image();
+        img.onload = () => { entry.img = img; };
+        img.onerror = () => {
+          console.warn(`Immagine bersaglio non trovata (${src}), uso emoji di fallback.`);
+          entry.img = null;
+        };
+        img.src = src.trim();
+      }
+      return entry;
+    });
+
+    // Garantisce che ci sia almeno un bersaglio anche se l'array BERSAGLI_IMAGES viene svuotato
+    if (loadedTargets.length === 0) {
+      loadedTargets.push({ img: null, emoji: FALLBACK_EMOJIS[0] });
+    }
+
+    let trapImg = null;
+    if (TRAPPOLA_IMAGE && TRAPPOLA_IMAGE.trim() !== '') {
+      const img = new Image();
+      img.onload = () => { trapImg = img; };
+      img.onerror = () => {
+        console.warn(`Immagine trappola non trovata (${TRAPPOLA_IMAGE}), uso emoji di fallback.`);
+        trapImg = null;
+      };
+      img.src = TRAPPOLA_IMAGE.trim();
+    }
+
+    // Sintetizzatore audio Web Audio API
+    let audioCtx = null;
+    function playSound(type) {
+      if (!audioEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        const now = audioCtx.currentTime;
+        if (type === 'hit') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
+          gain.gain.setValueAtTime(0.25, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        } else if (type === 'trap') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(160, now);
+          osc.frequency.linearRampToValueAtTime(60, now + 0.3);
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.32);
+          osc.start(now);
+          osc.stop(now + 0.32);
+        } else if (type === 'miss') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.linearRampToValueAtTime(110, now + 0.15);
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+          osc.start(now);
+          osc.stop(now + 0.18);
+        }
+      } catch (err) {
+        console.warn('Errore Web Audio API:', err);
+      }
+    }
+
+    function updateHUD() {
+      document.getElementById('score').textContent = score;
+      document.getElementById('lives').textContent = '❤️'.repeat(Math.max(0, lives)) || '💀';
+    }
+
+    function spawnTarget() {
+      if (!gameRunning) return;
+
+      const isTrap = Math.random() < 0.25;
+      let img = null;
+      let emoji = '💣';
+
+      if (isTrap) {
+        img = trapImg;
+        emoji = TRAPPOLA_FALLBACK_EMOJI;
+      } else {
+        const chosen = loadedTargets[Math.floor(Math.random() * loadedTargets.length)];
+        img = chosen.img;
+        emoji = chosen.emoji;
+      }
+
+      const radius = 38 + Math.random() * 14;
+      const x = radius + Math.random() * Math.max(10, canvas.width - radius * 2);
+      const y = radius + Math.random() * Math.max(10, canvas.height - radius * 2);
+      const speedX = (Math.random() - 0.5) * (2.0 + score * 0.015);
+      const speedY = (Math.random() - 0.5) * (2.0 + score * 0.015);
+      const lifeTime = Math.max(1400, 2800 - score * 6);
+
+      targets.push({
+        x, y, radius, vx: speedX, vy: speedY,
+        img, emoji, isTrap,
+        createdAt: Date.now(),
+        lifeTime
+      });
+
+      clearTimeout(spawnTimer);
+      spawnInterval = Math.max(550, 1200 - score * 3);
+      spawnTimer = setTimeout(spawnTarget, spawnInterval);
+    }
+
+    function addEffect(x, y, text, color) {
+      effects.push({ x, y, text, color, alpha: 1, dy: -1.5 });
+    }
+
+    // Disegna SOLO la faccia/emoji circolare con il bordo colorato (nessuna scritta sotto)
+    function drawTarget(t) {
+      ctx.save();
+
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.radius + 3, 0, Math.PI * 2);
+      ctx.fillStyle = t.isTrap ? '#e94560' : '#06d6a0';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2);
+      ctx.clip();
+
+      if (t.img) {
+        ctx.drawImage(t.img, t.x - t.radius, t.y - t.radius, t.radius * 2, t.radius * 2);
+      } else {
+        ctx.fillStyle = t.isTrap ? '#4a1525' : '#1b4965';
+        ctx.fillRect(t.x - t.radius, t.y - t.radius, t.radius * 2, t.radius * 2);
+        ctx.font = `${t.radius * 1.1}px serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(t.emoji, t.x, t.y + 4);
+      }
+      ctx.restore();
+    }
+
+    function gameLoop() {
+      if (!gameRunning) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const now = Date.now();
+
+      for (let i = targets.length - 1; i >= 0; i--) {
+        const t = targets[i];
+        t.x += t.vx;
+        t.y += t.vy;
+
+        if (t.x - t.radius < 0 || t.x + t.radius > canvas.width) t.vx *= -1;
+        if (t.y - t.radius < 0 || t.y + t.radius > canvas.height) t.vy *= -1;
+
+        if (now - t.createdAt > t.lifeTime) {
+          targets.splice(i, 1);
+          continue;
+        }
+
+        drawTarget(t);
+      }
+
+      for (let i = effects.length - 1; i >= 0; i--) {
+        const e = effects[i];
+        e.y += e.dy;
+        e.alpha -= 0.025;
+        if (e.alpha <= 0) {
+          effects.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = e.alpha;
+        ctx.font = 'bold 22px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = e.color;
+        ctx.fillText(e.text, e.x, e.y);
+        ctx.restore();
+      }
+
+      animationId = requestAnimationFrame(gameLoop);
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!gameRunning) return;
+      const rect = canvas.getBoundingClientRect();
+      const clickX = (e.clientX - rect.left) * (canvas.width / rect.width);
+      const clickY = (e.clientY - rect.top) * (canvas.height / rect.height);
+
+      let hit = false;
+      for (let i = targets.length - 1; i >= 0; i--) {
+        const t = targets[i];
+        const dist = Math.hypot(clickX - t.x, clickY - t.y);
+        if (dist <= t.radius + 5) {
+          hit = true;
+          if (t.isTrap) {
+            lives--;
+            playSound('trap');
+            addEffect(t.x, t.y, '💥 BOOM! -1 VITA!', '#e94560');
+          } else {
+            score += 10;
+            playSound('hit');
+            addEffect(t.x, t.y, '+10!', '#06d6a0');
+          }
+          targets.splice(i, 1);
+          updateHUD();
+          if (lives <= 0) endGame();
+          break;
+        }
+      }
+
+      if (!hit) {
+        playSound('miss');
+        addEffect(clickX, clickY, 'Mancato', '#ffbe0b');
+      }
+    });
+
+    function startGame() {
+      const nameInput = document.getElementById('playerNameInput');
+      const nameError = document.getElementById('nameError');
+      const nameVal = nameInput.value.trim();
+
+      if (!nameVal) {
+        nameError.style.display = 'block';
+        nameInput.focus();
+        return;
+      }
+
+      nameError.style.display = 'none';
+      currentPlayerName = nameVal;
+
+      score = 0;
+      lives = 3;
+      targets = [];
+      effects = [];
+      gameRunning = true;
+      updateHUD();
+      document.getElementById('gameOverModal').style.display = 'none';
+      clearTimeout(spawnTimer);
+      cancelAnimationFrame(animationId);
+      resizeCanvas();
+      spawnTarget();
+      gameLoop();
+    }
+
+    async function endGame() {
+      gameRunning = false;
+      clearTimeout(spawnTimer);
+      cancelAnimationFrame(animationId);
+      document.getElementById('finalPlayerName').textContent = currentPlayerName;
+      document.getElementById('finalScore').textContent = score;
+      document.getElementById('recordBadge').style.display = 'none';
+      document.getElementById('gameOverModal').style.display = 'flex';
+
+      const isNewRecord = await saveBestScore(currentPlayerName, score);
+      if (isNewRecord) {
+        document.getElementById('recordBadge').style.display = 'block';
+      }
+    }
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.getElementById('restartBtn').addEventListener('click', startGame);
+
+    document.getElementById('audioBtn').addEventListener('click', () => {
+      audioEnabled = !audioEnabled;
+      document.getElementById('audioBtn').textContent = audioEnabled ? '🔊 Audio: ON' : '🔇 Audio: OFF';
+    });
+
+    window.onload = function () {
+      resizeCanvas();
+      initFirebase();
+    };
+</script>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getFirestore, doc, getDoc, setDoc, collection, query, orderBy, limit, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  // INCOLLA QUI IL TUO firebaseConfig
+  const firebaseConfig = {
+  apiKey: "AIzaSyBq8Uygy5D89H3bIId29CP50DuAZakG44s",
+  authDomain: "sparafacce.firebaseapp.com",
+  projectId: "sparafacce",
+  storageBucket: "sparafacce.firebasestorage.app",
+  messagingSenderId: "215251614164",
+  appId: "1:215251614164:web:df72676fd55aeeed30fe41"
+};
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const leaderboardCol = collection(db, "classifica");
+
+  // 1. SALVA IL PUNTEGGIO (solo se migliora il record personale del giocatore)
+  async function saveScoreOnline(playerName, newScore) {
+    const cleanName = playerName.trim();
+    if (!cleanName) return;
+    // Usiamo il nome in minuscolo come ID così ogni persona compare una sola volta
+    const docId = cleanName.toLowerCase();
+    const docRef = doc(db, "classifica", docId);
+    const snap = await getDoc(docRef);
+
+    if (!snap.exists() || newScore > snap.data().score) {
+      await setDoc(docRef, { name: cleanName, score: newScore });
+    }
+  }
+
+  // 2. AGGIORNA LA CLASSIFICA IN TEMPO REALE SU TUTTI I DISPOSITIVI
+  function listenLeaderboard() {
+    const q = query(leaderboardCol, orderBy("score", "desc"), limit(10));
+    onSnapshot(q, (snapshot) => {
+      const list = document.getElementById('mainLeaderboardList');
+      list.innerHTML = '';
+      if (snapshot.empty) {
+        list.innerHTML = '<li style="justify-content:center; opacity:0.7;">Nessun punteggio salvato</li>';
+        document.getElementById('highScore').textContent = 0;
+        return;
+      }
+      let first = true;
+      snapshot.forEach((docSnap) => {
+        const entry = docSnap.data();
+        if (first) {
+          document.getElementById('highScore').textContent = entry.score;
+          first = false;
+        }
+        const li = document.createElement('li');
+        li.innerHTML = `<span>${entry.name}</span><strong>${entry.score} pt</strong>`;
+        list.appendChild(li);
+      });
+    });
+  }
+
+  // Avvia l'ascolto in tempo reale appena si apre la pagina
+  listenLeaderboard();
+
+  // Esempio: chiama questa funzione dentro endGame() passando il nome inserito all'inizio
+  // saveScoreOnline(currentPlayerName, score);
+</script>
+
+</body>
+</html>
