@@ -625,6 +625,33 @@
             listEl.innerHTML = '<li style="justify-content:center; opacity:0.7;">Nessun punteggio salvato</li>';
             return;
           }
-          entries.forEach((entry) => {
+         entries.forEach((entry) => {
             const li = document.createElement('li');
-            if (myNameKey && entry.id === myNameKey
+            if (myNameKey && entry.id === myNameKey) {
+              li.classList.add('me');
+            }
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = entry.name;
+            const scoreStrong = document.createElement('strong');
+            scoreStrong.textContent = `${entry.score} pt`;
+            li.appendChild(nameSpan);
+            li.appendChild(scoreStrong);
+            listEl.appendChild(li);
+          });
+        };
+
+        populateList(mainLbList);
+        populateList(modalLbList);
+        document.getElementById('highScore').textContent = entries.length > 0 ? entries[0].score : 0;
+        syncStatusEl.textContent = '✅ Classifica sincronizzata in tempo reale su tutti i dispositivi';
+      }, (err) => {
+        console.error('Errore Firestore onSnapshot:', err);
+        syncStatusEl.textContent = '❌ Errore lettura classifica (controlla le Regole di Firestore)';
+      });
+    } catch (err) {
+      console.error('Errore init Firebase:', err);
+      syncStatusEl.textContent = '❌ Classifica offline (impossibile connettersi)';
+    }
+  </script>
+</body>
+</html>
