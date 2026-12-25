@@ -177,6 +177,9 @@
         <li style="justify-content:center; opacity:0.7;">Connessione in corso...</li>
       </ol>
       <div class="sync-status" id="syncStatus">Connessione al database...</div>
+      <div style="text-align:center; margin-top:6px;">
+        <span id="resetLbBtn" style="font-size:0.72rem; opacity:0.45; cursor:pointer; text-decoration:underline;">Reset classifica</span>
+      </div>
     </div>
   </div>
 
@@ -525,7 +528,7 @@
   <!-- SCRIPT 2: CLASSIFICA ONLINE FIREBASE (Separato, così non blocca mai il gioco) -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getFirestore, doc, getDoc, setDoc, collection, query, orderBy, limit, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, getDocs, deleteDoc, collection, query, orderBy, limit, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyBq8Uygy5D89H3bIId29CP50DuAZakG44s",
@@ -548,6 +551,35 @@
       const app = initializeApp(firebaseConfig);
       const db = getFirestore(app);
       const leaderboardCol = collection(db, "classifica");
+
+      // PIN segreto per il reset della classifica
+      const RESET_PIN = "1234";
+
+      document.getElementById('resetLbBtn').addEventListener('click', async () => {
+        const pinInserito = prompt("Inserisci il PIN per resettare la classifica:");
+        if (pinInserito === null) return;
+
+        if (pinInserito.trim() !== RESET_PIN) {
+          alert("PIN errato! Reset annullato.");
+          return;
+        }
+
+        const conferma = confirm("Sei sicuro di voler cancellare TUTTI i punteggi dalla classifica online?");
+        if (!conferma) return;
+
+        try {
+          const allDocs = await getDocs(leaderboardCol);
+          const deletePromises = [];
+          allDocs.forEach((docSnap) => {
+            deletePromises.push(deleteDoc(doc(db, "classifica", docSnap.id)));
+          });
+          await Promise.all(deletePromises);
+          alert("Classifica resettata con successo!");
+        } catch (err) {
+          console.error("Errore durante il reset:", err);
+          alert("Errore durante il reset della classifica.");
+        }
+      });
 
       // Espone la funzione allo script del gioco
       window.saveBestScoreOnline = async function (rawName, newScore) {
@@ -595,31 +627,4 @@
           }
           entries.forEach((entry) => {
             const li = document.createElement('li');
-            if (myNameKey && entry.id === myNameKey) {
-              li.classList.add('me');
-            }
-            const nameSpan = document.createElement('span');
-            nameSpan.textContent = entry.name;
-            const scoreStrong = document.createElement('strong');
-            scoreStrong.textContent = `${entry.score} pt`;
-            li.appendChild(nameSpan);
-            li.appendChild(scoreStrong);
-            listEl.appendChild(li);
-          });
-        };
-
-        populateList(mainLbList);
-        populateList(modalLbList);
-        document.getElementById('highScore').textContent = entries.length > 0 ? entries[0].score : 0;
-        syncStatusEl.textContent = '✅ Classifica sincronizzata in tempo reale su tutti i dispositivi';
-      }, (err) => {
-        console.error('Errore Firestore onSnapshot:', err);
-        syncStatusEl.textContent = '❌ Errore lettura classifica (controlla le Regole di Firestore)';
-      });
-    } catch (err) {
-      console.error('Errore init Firebase:', err);
-      syncStatusEl.textContent = '❌ Classifica offline (impossibile connettersi)';
-    }
-  </script>
-</body>
-</html>
+            if (myNameKey && entry.id === myNameKey
